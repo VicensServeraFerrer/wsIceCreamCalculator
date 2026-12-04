@@ -11,14 +11,16 @@ import { INGREDIENT_TYPES, ALLERGENS } from '../domain/constants.js';
 
 const { db } = config;
 
+const options = {
+    dialect: 'postgres',
+    logging: db.logging ? console.log : false,
+    pool: { max: 10, min: 0, idle: 10000, acquire: 30000 },
+    ...(db.ssl ? { dialectOptions: { ssl: { require: true, rejectUnauthorized: false } } } : {}),
+};
+
 export const sequelize = db.url
-    ? new Sequelize(db.url, { logging: db.logging ? console.log : false })
-    : new Sequelize(db.name, db.user, db.password, {
-        host: db.host,
-        port: db.port,
-        dialect: 'postgres',
-        logging: db.logging ? console.log : false,
-    });
+    ? new Sequelize(db.url, options)
+    : new Sequelize(db.name, db.user, db.password, { ...options, host: db.host, port: db.port });
 
 const FLOAT = () => ({ type: DataTypes.FLOAT, allowNull: true });
 

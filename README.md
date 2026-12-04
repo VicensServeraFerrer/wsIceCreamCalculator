@@ -45,6 +45,20 @@ Las tablas se crean/actualizan solas al arrancar (`DB_SYNC=safe` para no alterar
 npm test       # tests del motor de cálculo + test de integración de la API (si hay BD)
 ```
 
+## Despliegue en Railway
+
+El repositorio incluye `railway.json` (build con Railpack, `npm start`, healthcheck en `/api/health`).
+
+1. En Railway: **New Project → Deploy from GitHub repo** y elige este repositorio y la rama.
+2. Añade una base de datos: **+ New → Database → PostgreSQL**.
+3. En las *Variables* del servicio web:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (referencia a la base de datos)
+   - `JWT_PRIVATE_KEY` = una cadena larga y aleatoria (obligatoria en producción)
+   - `NODE_ENV` = `production`
+4. En **Settings → Networking → Generate Domain** para obtener la URL pública.
+
+`PORT` lo pone Railway. Las tablas y los datos maestros se crean solos en el primer arranque, y la app reintenta la conexión si la base de datos aún no está lista. El SSL se activa automáticamente si la base de datos no está en la red privada (`*.railway.internal`); puedes forzarlo con `DATABASE_SSL=true|false`.
+
 ## Estructura
 
 ```

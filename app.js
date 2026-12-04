@@ -17,6 +17,7 @@ import productionRouter from './routes/production.router.js';
 export function createApp() {
     const app = express();
     app.disable('x-powered-by');
+    app.set('trust proxy', 1); // detrás del proxy de Railway
     app.use(express.json({ limit: '1mb' }));
 
     const api = express.Router();

@@ -1,15 +1,45 @@
 import config from './config/index.js';
-import { initDatabase } from './database/index.js';
+import { initDatabase, sequelize } from './database/index.js';
 import { createApp } from './app.js';
 
+// En plataformas como Railway la base de datos puede tardar unos segundos en
+// estar disponible tras un despliegue: se reintenta la conexión.
+async function connectWithRetry(retries = 10, delayMs = 3000) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            await initDatabase();
+            return;
+        } catch (err) {
+            if (attempt >= retries) throw err;
+            console.warn(`⏳ Base de datos no disponible (${err.message}). Reintento ${attempt}/${retries - 1}…`);
+            await new Promise(r => setTimeout(r, delayMs));
+        }
+    }
+}
+
 try {
-    await initDatabase();
+    await connectWithRetry();
     console.log('✅ Base de datos sincronizada');
 } catch (err) {
     console.error('❌ No se pudo conectar a la base de datos:', err.message);
     process.exit(1);
 }
 
-createApp().listen(config.port, () => {
-    console.log(`🍦 Gelato Calculator escuchando en http://localhost:${config.port}`);
+const server = createApp().listen(config.port, config.host, () => {
+    console.log(`🍦 Gelato Calculator escuchando en http://${config.host}:${config.port}`);
 });
+
+// Parada ordenada (Railway envía SIGTERM al redesplegar)
+let closing = false;
+for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, () => {
+        if (closing) return;
+        closing = true;
+        console.log(`${signal} recibido, cerrando…`);
+        server.close(async () => {
+            await sequelize.close().catch(() => {});
+            process.exit(0);
+        });
+        setTimeout(() => process.exit(0), 10000).unref();
+    });
+}
