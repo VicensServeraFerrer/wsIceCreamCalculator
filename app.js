@@ -33,6 +33,9 @@ export function createApp() {
     api.use((req, res) => res.status(404).json({ error: 'Endpoint no encontrado' }));
     app.use('/api', api);
 
+    // El front reutiliza los módulos puros del dominio (analizador, cálculo de
+    // ingredientes) para dar resultados instantáneos sin ir al servidor.
+    app.use('/domain', express.static(path.join(config.root, 'domain')));
     app.use(express.static(path.join(config.root, 'UI'), { extensions: ['html'] }));
     app.use(errorHandler);
     return app;

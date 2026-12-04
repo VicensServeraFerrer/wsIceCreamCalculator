@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gelato Calculator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍨</text></svg>">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-logo">🍨</div><div>Gelato Calculator<small id="bizName">Método Corvitto</small></div></div>
+      <nav class="nav">
+        <a href="#/" data-route="home"><span class="ico">🏠</span>Inicio</a>
+        <div class="nav-section">Recetas</div>
+        <a href="#/calculator" data-route="calculator"><span class="ico">⚖️</span>Calculadora</a>
+        <a href="#/recipes" data-route="recipes"><span class="ico">📒</span>Recetario</a>
+        <a href="#/production" data-route="production"><span class="ico">🏭</span>Producción</a>
+        <div class="nav-section">Almacén</div>
+        <a href="#/ingredients" data-route="ingredients"><span class="ico">🥛</span>Ingredientes</a>
+        <a href="#/providers" data-route="providers"><span class="ico">🚚</span>Proveedores</a>
+        <div class="nav-section">Ajustes</div>
+        <a href="#/families" data-route="families"><span class="ico">🗂️</span>Familias</a>
+        <a href="#/profiles" data-route="profiles"><span class="ico">🎯</span>Perfiles de balanceo</a>
+        <a href="#/settings" data-route="settings"><span class="ico">⚙️</span>Preferencias</a>
+        <a href="#/guide" data-route="guide"><span class="ico">📖</span>Guía del método</a>
+      </nav>
+      <div class="spacer"></div>
+      <div class="user-box"><strong id="userName">…</strong><span id="userEmail"></span><br><button class="btn btn-sm" id="logout">Cerrar sesión</button></div>
+    </aside>
+    <main class="main" id="view"></main>
+  </div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
