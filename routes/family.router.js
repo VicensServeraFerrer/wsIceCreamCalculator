@@ -1,48 +1,39 @@
 import express from 'express';
-import db from '../database/db_schema.cjs';
-import authByToken from '../helpers/authByToken.js';
-import validateCreateFamilyDTO from '../dto/validateCreateFamilyDTO.js';
-import validateAsociationFamRecipeDTO from '../dto/validateAsociationFamRecipeDTO.js';
+import { Family, Recipe } from '../database/index.js';
+import validate from '../middleware/validate.js';
+import { notFound } from '../middleware/errors.js';
+import { FamilySchema } from '../dto/schemas.js';
 
-const familyRouter = express.Router();
-const { Recipe, Family } = db
+const router = express.Router();
 
-familyRouter.get("/getAll", authByToken, async (req, res) => {
-    try {
-        const families = await Family.findAll({where: {"userId": req.jwtData.payload.uuid}});
+async function findOwn(id, userId) {
+    const fam = await Family.findOne({ where: { id, userId } });
+    if (!fam) throw notFound('Familia');
+    return fam;
+}
 
-        return res.status(200).send(families);
-    } catch (err) {
-        res.status(400).send(err)
-    }
-})
-
-familyRouter.post("/addRecipe", authByToken, validateAsociationFamRecipeDTO, async (req, res) => {
-    const {recipeId, familyId} = req.body;
-
-    try{
-        const [affectedCount, affectedRows] = await Recipe.update({"familyId": familyId}, {where: {"id": recipeId}, returning: true})
-
-        if(affectedCount == 0) return res.status(200).send("No se modificó ningun elemento")
-
-        return res.status(200).send(affectedRows)
-    } catch (err) {
-        res.status(400).send(err)
-    }
-
-
+router.get('/', async (req, res) => {
+    const families = await Family.findAll({ where: { userId: req.userId }, order: [['name', 'ASC']] });
+    const counts = await Recipe.count({ where: { userId: req.userId }, group: ['familyId'] });
+    const byId = Object.fromEntries(counts.map(c => [c.familyId, Number(c.count)]));
+    res.json(families.map(f => ({ ...f.toJSON(), recipeCount: byId[f.id] || 0 })));
 });
 
-familyRouter.post("/create", authByToken, validateCreateFamilyDTO, async (req, res) => {
-    const { name, description } = req.body;
-
-    try{
-        const newFamily = await Family.create({"userId": req.jwtData.payload.uuid, "name": name, "description": description});
-
-        res.status(200).send(JSON.stringify(newFamily));
-    } catch (err){
-        res.status(400).send(err)
-    }
+router.post('/', validate(FamilySchema), async (req, res) => {
+    res.status(201).json(await Family.create({ ...req.body, userId: req.userId }));
 });
 
-export default familyRouter;
+router.put('/:id', validate(FamilySchema), async (req, res) => {
+    const fam = await findOwn(Number(req.params.id), req.userId);
+    res.json(await fam.update(req.body));
+});
+
+// Al borrar una familia sus recetas quedan "sin familia"
+router.delete('/:id', async (req, res) => {
+    const fam = await findOwn(Number(req.params.id), req.userId);
+    await Recipe.update({ familyId: null }, { where: { familyId: fam.id, userId: req.userId } });
+    await fam.destroy();
+    res.status(204).end();
+});
+
+export default router;

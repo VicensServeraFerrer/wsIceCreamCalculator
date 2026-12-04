@@ -1,49 +1,75 @@
 import express from 'express';
-import db from '../database/db_schema.cjs';
-import authByToken from '../helpers/authByToken.js';
-import validateCreateProviderDTO from '../dto/validateCreateProviderDTO.js';
-import validateAsociationInProDTO from '../dto/validateAsociatonInProDTO.js';
+import { Provider, Ingredient, IngredientProvider, sequelize } from '../database/index.js';
+import validate from '../middleware/validate.js';
+import { notFound } from '../middleware/errors.js';
+import { ProviderSchema, ProviderPriceSchema } from '../dto/schemas.js';
 
-const providerRouter = express.Router();
-const { Provider, IngredientProvider } = db;
+const router = express.Router();
 
+async function findOwn(id, userId) {
+    const p = await Provider.findOne({
+        where: { id, userId },
+        include: [{ model: Ingredient, attributes: ['ingredientId', 'name', 'ingredientType'], through: { attributes: ['price', 'reference'] } }],
+    });
+    if (!p) throw notFound('Proveedor');
+    return p;
+}
 
-providerRouter.get("/getAll", authByToken, async (req, res) => {
-    const providers = await Provider.findAll({where: {"userId": req.jwtData.payload.uuid}})
+const serialize = p => {
+    const j = p.toJSON();
+    return {
+        ...j,
+        ingredients: (j.Ingredients || []).map(i => ({ id: i.ingredientId, name: i.name, ingredientType: i.ingredientType, price: i.IngredientProvider.price, reference: i.IngredientProvider.reference })),
+        Ingredients: undefined,
+    };
+};
 
-    if(!providers) res.status(200).send("No tienes proveedores");
-
-    return res.status(200).send(JSON.stringify({"providers": providers}));
+router.get('/', async (req, res) => {
+    const list = await Provider.findAll({
+        where: { userId: req.userId },
+        include: [{ model: Ingredient, attributes: ['ingredientId', 'name', 'ingredientType'], through: { attributes: ['price', 'reference'] } }],
+        order: [['name', 'ASC']],
+    });
+    res.json(list.map(serialize));
 });
 
-//Mediante el body de la request crea un proveedor en la base de datos
-providerRouter.post("/create", authByToken, validateCreateProviderDTO, async (req, res) => {
-    const provider = req.body;
+router.get('/:id', async (req, res) => res.json(serialize(await findOwn(Number(req.params.id), req.userId))));
 
-    provider["userId"] = req.jwtData.payload.uuid;
-
-    const newProvider = await Provider.create(provider)
-
-    if(!newProvider) return res.status(400).send("No se pudo crear al proveedor");
-    
-    res.status(200).send(JSON.stringify(newProvider));
+router.post('/', validate(ProviderSchema), async (req, res) => {
+    const p = await Provider.create({ ...req.body, userId: req.userId });
+    res.status(201).json(serialize(await findOwn(p.id, req.userId)));
 });
 
-//Mediante el body de la request asocia un proveedor con un ingrediente
-providerRouter.post("/asociate", authByToken, validateAsociationInProDTO, async (req, res) => {
-    const {ingredientId, providerId} = req.body;
-
-    const asociationExists = await IngredientProvider.findOne({where: {"ingredientId": ingredientId, "providerId": providerId}});
-
-    if(asociationExists) return res.status(400).send("La asociacion ya existe");
-
-    try{
-        const newAsociation = await IngredientProvider.create(req.body);
-        
-        res.status(200).send(JSON.stringify(newAsociation));
-    } catch(err){
-        res.status(400).send(err);
-    }
+router.put('/:id', validate(ProviderSchema), async (req, res) => {
+    const p = await findOwn(Number(req.params.id), req.userId);
+    await p.update(req.body);
+    res.json(serialize(await findOwn(p.id, req.userId)));
 });
 
-export default providerRouter;
+router.delete('/:id', async (req, res) => {
+    const p = await findOwn(Number(req.params.id), req.userId);
+    await sequelize.transaction(async transaction => {
+        await IngredientProvider.destroy({ where: { providerId: p.id }, transaction });
+        await p.destroy({ transaction });
+    });
+    res.status(204).end();
+});
+
+// Asocia (o actualiza el precio de) un ingrediente con el proveedor
+router.put('/:id/ingredients', validate(ProviderPriceSchema), async (req, res) => {
+    const p = await findOwn(Number(req.params.id), req.userId);
+    const ing = await Ingredient.findOne({ where: { ingredientId: req.body.ingredientId, userId: req.userId } });
+    if (!ing) throw notFound('Ingrediente');
+    const existing = await IngredientProvider.findOne({ where: { providerId: p.id, ingredientId: ing.ingredientId } });
+    if (existing) await existing.update({ price: req.body.price, reference: req.body.reference ?? null });
+    else await IngredientProvider.create({ providerId: p.id, ingredientId: ing.ingredientId, price: req.body.price, reference: req.body.reference ?? null });
+    res.json(serialize(await findOwn(p.id, req.userId)));
+});
+
+router.delete('/:id/ingredients/:ingredientId', async (req, res) => {
+    const p = await findOwn(Number(req.params.id), req.userId);
+    await IngredientProvider.destroy({ where: { providerId: p.id, ingredientId: Number(req.params.ingredientId) } });
+    res.json(serialize(await findOwn(p.id, req.userId)));
+});
+
+export default router;

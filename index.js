@@ -1,31 +1,15 @@
-import express from 'express';
-import dotenv from "dotenv";
-import userRouter from './routes/user.router.js';
-import authRouter from './routes/auth.router.js';
-import ingredientRouter from './routes/ingredient.router.js';
-import providerRouter from './routes/provider.router.js';
-import allergenRouter from './routes/allergen.router.js';
-import recipeRouter from './routes/recipe.router.js';
-import familyRouter from './routes/family.router.js';
+import config from './config/index.js';
+import { initDatabase } from './database/index.js';
+import { createApp } from './app.js';
 
-dotenv.config();
+try {
+    await initDatabase();
+    console.log('✅ Base de datos sincronizada');
+} catch (err) {
+    console.error('❌ No se pudo conectar a la base de datos:', err.message);
+    process.exit(1);
+}
 
-const PORT =  3000;
-const expressApp = express();
-
-expressApp.use(express.static('UI'));
-
-expressApp.use(express.json());
-expressApp.use(express.text());
-expressApp.use("/user", userRouter);
-expressApp.use("/auth", authRouter);
-expressApp.use("/ingredient", ingredientRouter);
-expressApp.use("/provider", providerRouter);
-expressApp.use("/allergen", allergenRouter);
-expressApp.use("/recipe", recipeRouter);
-expressApp.use("/family", familyRouter);
-
-
-expressApp.listen(PORT, () => {
-    console.log(`Servidor levantado en ${PORT}`);
-})
+createApp().listen(config.port, () => {
+    console.log(`🍦 Gelato Calculator escuchando en http://localhost:${config.port}`);
+});

@@ -1,31 +1,11 @@
 import express from 'express';
-import db from '../database/db_schema.cjs';
-import authByToken from '../helpers/authByToken.js';
-import validateAsociationInAllDTO from '../dto/validateAsociationInAllDTO.js';
+import { Allergen } from '../database/index.js';
 
-const allergenRouter = express.Router();
-const { IngredientAllergen } = db
+const router = express.Router();
 
-// Obtiene todos los alergenos
-allergenRouter.get("/getAll");
-
-// Mediante el body de la request asocia un ingrediente con todos los alergenos especificados
-allergenRouter.post("/asociate", authByToken, validateAsociationInAllDTO, async (req, res) => {
-    const {ingredientId, allergenId} = req.body;
-
-    const asociationExists = await IngredientAllergen.findOne({where: {"ingredientId": ingredientId, "allergenId": allergenId}});
-
-    if(asociationExists) return res.status(400).send("La asociacion ya existe");
-
-    try{
-        const newAsociation = await IngredientAllergen.create(req.body);
-        
-        res.status(200).send(JSON.stringify(newAsociation));
-    } catch(err){
-        res.status(400).send(err);
-    }
-
-    
+router.get('/', async (req, res) => {
+    const list = await Allergen.findAll({ attributes: ['allergenId', 'description', 'code', 'icon'], order: [['allergenId', 'ASC']] });
+    res.json(list.map(a => ({ id: a.allergenId, name: a.description, code: a.code, icon: a.icon })));
 });
 
-export default allergenRouter;
+export default router;

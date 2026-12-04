@@ -1,282 +1,149 @@
 import express from 'express';
-import child_process from 'child_process';
-import db from '../database/db_schema.cjs';
-import authByToken from '../helpers/authByToken.js';
-import validateCreateRecipeByCalculatorDTO from '../dto/validateCreateRecipeByCalculatorDTO.js';
-import buildMatrix from '../helpers/buildMatrix.js';
-import validateInsertRecipeDTO from '../dto/validateInsertRecipeDTO.js';
-import validateModifyRecipeDTO from '../dto/validateModifyRecipeDTO.js';
-import { index } from 'mathjs';
+import { Op } from 'sequelize';
+import { Recipe, IngredientRecipe, Ingredient, Family, Production, sequelize } from '../database/index.js';
+import validate from '../middleware/validate.js';
+import { HttpError, notFound } from '../middleware/errors.js';
+import { RecipeSchema, RecipePatchSchema, AnalyzeSchema, OptimizeSchema, LegacyCalculateSchema } from '../dto/schemas.js';
+import { analyzeRecipe } from '../domain/analyzer.js';
+import { optimizeRecipe } from '../domain/optimizer.js';
+import { visibleUserIds } from '../services/access.js';
+import { resolveProfile } from '../services/profiles.js';
+import { hydrateLines, loadFullRecipe, saveRecipe, findOwnRecipe } from '../services/recipes.js';
 
-const recipeRouter = express.Router();
-const { Recipe, Ingredient, User, UserRelation, IngredientRecipe } = db
-const { spawn } = child_process;
+const router = express.Router();
 
-recipeRouter.get("/get/:recipeId", authByToken, async (req, res) => {
-    const recipeId = req.params;
+// ---- Cálculo sin guardar -------------------------------------------------------
 
-    try {
-        const recipe = await Recipe.findOne({where: {"userId" : req.jwtData.payload.uuid, "id": recipeId}})
-
-        if(!recipe) return res.status(400).send("This recipe doesnt exist");
-
-        const ingredients = await IngredientRecipe.findAll({where: {"recipeId": recipeId}});
-
-        recipe[ingredients] = [];
-
-        ingredients.forEach( async ingredient => {
-            const fullIngredient = await Ingredient.findOne({where: {"ingredientId": ingredient.ingredientId}});
-
-            recipe.ingredients.push({
-                quantity: ingredient.quantity,
-                "ingredient": fullIngredient
-            })
-        });
-
-        res.status(200).send(JSON.stringify(recipe));
-    } catch (err) {
-        res.status(400).send(err)
-    }
-})
-
-recipeRouter.get("/getAll", authByToken, async (req, res) => {
-    try {
-        const userReq = await User.findOne({where: {"uuid": req.jwtData.payload.uuid}});
-
-        if(userReq.userType == 2){
-            const recipes = await Recipe.findAll({where: {"userId": req.jwtData.payload.uuid}, order: [['familyId', 'ASC']]});
-
-            const fullRecipes = await Promise.all(recipes.map(async rec => {
-                const recObj = rec.toJSON()
-
-                const ingredients = await IngredientRecipe.findAll({where: {"recipeId": recObj.id}});
-
-                const ingredientsWName =  await Promise.all(ingredients.map(async ing => {
-                    const ingObj = ing.toJSON();
-
-                    const fullIngredient = await Ingredient.findOne({where: {"ingredientId": ingObj.ingredientId}});
-
-                    ingObj["name"] = fullIngredient.name;
-                    return ingObj;
-                }))
-
-                recObj["ingredients"] = ingredientsWName;
-                return recObj;
-            })); 
-
-            return res.status(200).send(fullRecipes);
-        } else {
-            const userIdsRelated = await UserRelation.findAll({where: {"tUserId": req.jwtData.payload.uuid}});
-
-            const userIds = userIdsRelated.map(usr => usr.gUserId);
-            userIds.push(req.jwtData.payload.uuid);
-
-            const recipes = await Recipe.findAll({where: {"userId": userIds}, order: [['userId', 'ASC']]});
-
-            return res.status(200).send(recipes);
-        }
-    } catch (err) {
-        res.status(400).send(err);
-    }
+// Analiza una receta (balanceo manual en tiempo real)
+router.post('/analyze', validate(AnalyzeSchema), async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    const lines = await hydrateLines(userIds, req.body.ingredients, req.userId);
+    const profile = await resolveProfile(req.userId, req.body);
+    res.json(analyzeRecipe({ lines, profile, servingTemperature: req.body.TS }));
 });
 
-recipeRouter.get("/getAll/:familyId", authByToken, async (req, res) => {
-    const familyId = req.params.familyId;
-
-    try {
-        const recipes = await Recipe.findAll({where: {"userId": req.jwtData.payload.uuid, "familyId": familyId}});
-
-        res.status(200).send(recipes);
-    } catch (err) {
-        res.status(400).send(err);
-    }
+// Calcula las cantidades óptimas (balanceo automático)
+router.post('/optimize', validate(OptimizeSchema), async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    const lines = await hydrateLines(userIds, req.body.ingredients.map(i => ({ ...i, quantity: 0 })), req.userId);
+    const profile = await resolveProfile(req.userId, req.body);
+    const result = await optimizeRecipe({
+        items: lines.map(l => ({ ingredient: l.ingredient, fixed: l.fixed, min: l.min, max: l.max })),
+        profile,
+        servingTemperature: req.body.TS,
+        batch: req.body.batch ?? 1000,
+        mode: req.body.mode ?? 'balance',
+        ignore: req.body.ignore ?? [],
+    });
+    res.json(result);
 });
 
-recipeRouter.post("/insert", authByToken, validateInsertRecipeDTO, async (req, res) => {
-    const { name, description, familyId, TS, ingredients } = req.body;
-
-    let newRecipe = {
-        "name": name,
-        "description": description,
-        "userId": req.jwtData.payload.uuid,
-        "familyId": familyId ? familyId : null,
-        "PACTotal": 0,
-        "PODTotal": 0,
-        "MGTotal": 0,
-        "STTotal": 0,
-        "LPDTotal": 0,
-        "percentCocoa": 0,
-        "TS": TS,
-        "price": 0
+// Compatibilidad con el endpoint original: ingredientes con quantity 0/null se
+// calculan, el resto quedan fijos. Los parámetros POD/MG/ST/LPD/%cacao se
+// toman como objetivo (en % excepto POD, en puntos/kg).
+router.post('/calculate', validate(LegacyCalculateSchema), async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    const lines = await hydrateLines(userIds, req.body.ingredients.map(i => ({ id: i.id, quantity: 0, fixed: i.quantity || null })), req.userId);
+    const base = await resolveProfile(req.userId, {});
+    const targets = { ...base.targets };
+    const map = { POD: 'pod', MG: 'fat', ST: 'totalSolids', LPD: 'lpd', percentCocoa: 'cocoa' };
+    for (const [k, key] of Object.entries(map)) {
+        if (req.body[k] !== null && req.body[k] !== undefined) {
+            const v = Number(req.body[k]);
+            targets[key] = { min: v * 0.95, target: v, max: v * 1.05 };
+        }
     }
-
-    const propertiesToEvaluate = ["PAC", "POD", "MG", "ST", "LPD", "percentCocoa"];
-    const recipeProperties =  ["PACTotal", "PODTotal", "MGTotal", "STTotal", "LPDTotal", "percentCocoa"];
-
-    try {
-        const ingredientIds = ingredients.map(ing => ing.id);
-        const fullIngredients = await Ingredient.findAll({where: {"ingredientId": ingredientIds, "userId": req.jwtData.payload.uuid }})
-
-        propertiesToEvaluate.forEach((property, index) => {
-            fullIngredients.forEach(ingredient => {
-                newRecipe[recipeProperties[index]] +=   ingredient[property] ? 
-                                                        ingredient[property]/100 * ingredients.find(ing => ing.id == ingredient.ingredientId).quantity : 0;
-            })
-        })
-
-        console.log(newRecipe);
-        const insertedRecipe = await Recipe.create(newRecipe);
-
-        ingredients.forEach(async ingredient => {
-            const newIngredientRecipe = {
-                "ingredientId": ingredient.id,
-                "recipeId": insertedRecipe.id,
-                "quantity": ingredient.quantity 
-            }
-
-            await IngredientRecipe.create(newIngredientRecipe)
-        })
-
-        return res.status(200).send(insertedRecipe);
-    } catch (err){
-        return res.status(400).send(err)
-    }
-
+    const result = await optimizeRecipe({
+        items: lines.map(l => ({ ingredient: l.ingredient, fixed: l.fixed })),
+        profile: { targets }, servingTemperature: req.body.TS,
+    });
+    res.json({
+        name: req.body.name, description: req.body.description, familyId: req.body.familyId ?? null, TS: req.body.TS,
+        ingredients: result.lines.map(l => ({ id: l.id, quantity: l.quantity })),
+        analysis: result.analysis,
+    });
 });
 
-recipeRouter.post("/modify", authByToken, validateModifyRecipeDTO, async (req, res) => {
-    const { recipeId, ingredients } = req.body;
+// ---- CRUD ---------------------------------------------------------------------------
 
-    //modify ingredients on recipe
-    try {
-        ingredients.forEach(async ingredient => {
-            let newIngredientRecipe = {
-                "quantity": ingredient.quantity
-            }
+// Listado con filtros (?q=&familyId=&favorite=true)
+router.get('/', async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    const where = { userId: userIds };
+    if (req.query.q) where.name = { [Op.iLike]: `%${req.query.q}%` };
+    if (req.query.familyId) where.familyId = req.query.familyId === 'none' ? null : Number(req.query.familyId);
+    if (req.query.favorite === 'true') where.favorite = true;
+    const recipes = await Recipe.findAll({
+        where,
+        include: [
+            { model: Family, attributes: ['id', 'name', 'color'] },
+            { model: Ingredient, attributes: ['ingredientId', 'name', 'ingredientType'], through: { attributes: ['quantity', 'position'] } },
+        ],
+        order: [['favorite', 'DESC'], ['updatedAt', 'DESC']],
+    });
+    res.json(recipes.map(r => {
+        const j = r.toJSON();
+        const lines = (j.Ingredients || [])
+            .map(i => ({ id: i.ingredientId, name: i.name, ingredientType: i.ingredientType, quantity: i.IngredientRecipe.quantity, position: i.IngredientRecipe.position }))
+            .sort((a, b) => a.position - b.position);
+        return { ...j, Ingredients: undefined, Family: undefined, family: j.Family, lines, shared: j.userId !== req.userId };
+    }));
+});
 
-            try{
-                await IngredientRecipe.update(newIngredientRecipe, {where: {"recipeId": recipeId, "ingredientId": ingredient.id}});
-            } catch (err) {
-                res.status(400).send(err)
-            }
-        })
-    } catch(err) {
-        res.status(400).send(err)
+router.get('/:id', async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    res.json(await loadFullRecipe(Number(req.params.id), userIds, req.userId));
+});
+
+router.post('/', validate(RecipeSchema), async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    res.status(201).json(await saveRecipe({ userId: req.userId, userIds, data: req.body }));
+});
+
+router.put('/:id', validate(RecipeSchema), async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    res.json(await saveRecipe({ userId: req.userId, userIds, data: req.body, recipeId: Number(req.params.id) }));
+});
+
+// Cambios de cabecera sin recalcular (favorito, familia, nombre…)
+router.patch('/:id', validate(RecipePatchSchema), async (req, res) => {
+    const recipe = await findOwnRecipe(Number(req.params.id), req.userId);
+    if (req.body.familyId) {
+        const fam = await Family.findOne({ where: { id: req.body.familyId, userId: req.userId } });
+        if (!fam) throw notFound('Familia');
     }
+    await recipe.update(req.body);
+    res.json(recipe);
+});
 
-    //recalculate recipe values
-    try {
-        const recipeToRecalculate = await Recipe.findOne({where: {"id": recipeId, "userId": req.jwtData.payload.uuid }})
+router.post('/:id/duplicate', async (req, res) => {
+    const userIds = await visibleUserIds(req.userId);
+    const src = await loadFullRecipe(Number(req.params.id), userIds, req.userId);
+    const copy = await saveRecipe({
+        userId: req.userId, userIds,
+        data: {
+            name: req.body?.name || `${src.name} (copia)`,
+            description: src.description,
+            familyId: src.shared ? null : src.familyId,
+            TS: src.TS ?? -11,
+            instructions: src.instructions,
+            profileId: src.shared ? null : src.profileId,
+            profileCode: src.profileCode,
+            ingredients: src.lines.map(l => ({ id: l.id, quantity: l.quantity })),
+        },
+    });
+    res.status(201).json(copy);
+});
 
-        const ingredientsModified = await IngredientRecipe.findAll({where: {"recipeId": recipeId}});
+router.delete('/:id', async (req, res) => {
+    const recipe = await findOwnRecipe(Number(req.params.id), req.userId);
+    await sequelize.transaction(async transaction => {
+        await Production.update({ recipeId: null }, { where: { recipeId: recipe.id }, transaction });
+        await IngredientRecipe.destroy({ where: { recipeId: recipe.id }, transaction });
+        await recipe.destroy({ transaction });
+    });
+    res.status(204).end();
+});
 
-        console.log(ingredientsModified)
-
-        const ingredientIds = ingredientsModified.map(ing => ing.ingredientId);
-        
-        const ingredientData = await Ingredient.findAll({where: {"ingredientId": ingredientIds, "userId": req.jwtData.payload.uuid }});
-
-        let newRecipe = {
-            "name": recipeToRecalculate.name,
-            "description": recipeToRecalculate.description,
-            "userId": recipeToRecalculate.userId,
-            "familyId": recipeToRecalculate.familyId,
-            "PACTotal": 0,
-            "PODTotal": 0,
-            "MGTotal": 0,
-            "STTotal": 0,
-            "LPDTotal": 0,
-            "percentCocoa": 0,
-            "TS":  recipeToRecalculate.TS,
-            "price": 0
-        }
-
-        const propertiesToEvaluate = ["PAC", "POD", "MG", "ST", "LPD", "percentCocoa"];
-        const recipeProperties =  ["PACTotal", "PODTotal", "MGTotal", "STTotal", "LPDTotal", "percentCocoa"];
-
-        propertiesToEvaluate.forEach((property, index) => {
-            ingredientData.forEach(ingredient => {
-                newRecipe[recipeProperties[index]] += ingredient[property] ? 
-                                                        ingredient[property]/100 * ingredientsModified.find(ing => ing.ingredientId == ingredient.ingredientId).quantity : 0;
-            })
-        });
-
-        console.log(newRecipe);
-
-        const [affectedCount, affectedRows] = await Recipe.update(newRecipe, {where: {"id": recipeId, "userId": req.jwtData.payload.uuid }})
-
-        if(affectedCount == 0) return res.status(200).send("No se modificó ningun elemento")
-
-        return res.status(200).send(affectedRows)
-    } catch (err){
-        res.status(400).send(err)
-    }
-
-})
-
-recipeRouter.post("/calculate", authByToken, validateCreateRecipeByCalculatorDTO, async (req, res) => {
-    const { name, description, familyId, TS, ingredients } = req.body;
-    
-    try {
-        
-        const ingredientIds = ingredients.map(ing => ing.id);
-
-        const fullIngredients = await Ingredient.findAll({where: {"ingredientId": ingredientIds}});
-        
-        const fullIngredientsWithRestrictions = fullIngredients.map(ing => {
-            const bodyIngredient = ingredients.find(bing => bing.id == ing.dataValues.ingredientId)
-
-            ing.dataValues["quantity"] = bodyIngredient.quantity;
-
-            return ing;
-        })
-
-        let { matrixA, matrixB, orderedIngIds, fixedQuantities } = await buildMatrix(fullIngredientsWithRestrictions, req.body);
-        
-        const parameters_py = {
-                    "matrixA": Object.values(matrixA),
-                    "matrixB": Object.values(matrixB).flat(),
-                    "ingredientIds": orderedIngIds,
-        }
-
-        const python = spawn('python3', ['../TFG/helpers/solver.py']);
-        
-        python.stdin.write(JSON.stringify(parameters_py));
-        
-        python.stdin.end();
-
-        let output = "";
-        python.stdout.on("data", (data) => {
-            output += data.toString();
-        });
-
-        python.stderr.on("data", (data) => {
-            console.error(`🐍 Error desde Python: ${data.toString()}`);
-        });
-
-        python.on("close", (code) => {
-            console.log(`🔍 Python finalizó con código ${code}`);
-            if (code !== 0) {
-                console.error("❌ Hubo un error en la ejecución del script Python");
-            } else {
-                const calculatedRecipe = JSON.parse(output)
-
-                fixedQuantities.map(fx => calculatedRecipe.push(fx));
-
-                const fullRecipe = {
-                    "name": name,
-                    "description": description,
-                    "familyId": familyId ? familyId : null,
-                    "TS": TS,
-                    "ingredients": calculatedRecipe
-                }
-                return res.status(200).send(JSON.stringify(fullRecipe));
-            }
-        });
-
-    } catch(err){
-        res.status(400).send(err)
-    }
-})
-
-export default recipeRouter;
+export default router;
+export { HttpError };
