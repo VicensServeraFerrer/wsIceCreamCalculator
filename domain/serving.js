@@ -1,11 +1,9 @@
 // =============================================================================
 //  Relación temperatura de servicio  ⇄  PAC de la mezcla
 // -----------------------------------------------------------------------------
-//  La versión original sólo admitía dos temperaturas (-11 ºC → PAC 280-299 y
-//  -18 ºC → PAC 400-419). Ambos puntos están sobre la recta
-//        PAC = 20 · |T| + 60
-//  así que se generaliza a cualquier temperatura (vitrina a -10, -12, -14…,
-//  tarrinas para congelador doméstico a -18/-20…).
+//  Tabla del libro: -10 ºC → 241-260, -11 ºC → 261-280 … -18 ºC → 401-420.
+//  Es la recta  PAC = 20 · |T| + 50  (± 10), que se generaliza a cualquier
+//  temperatura (vitrina a -10, -12, -14…, arcón o congelador a -18/-20…).
 // =============================================================================
 import { SERVING } from './constants.js';
 

@@ -19,8 +19,8 @@ Proyecto de fin de grado: base de datos (PostgreSQL), API (Node.js + Express) y 
 ## Cómo calcula
 
 - Se balancea sobre 1 kg: los sólidos en %, PAC y POD en puntos/kg (sacarosa = 100).
-- **PAC objetivo según la temperatura de servicio**: `PAC = 20·|T| + 60 (±10)`. Reproduce los valores originales (−11 ºC → 280, −18 ºC → 420) y admite cualquier temperatura.
-- PAC de cada ingrediente según su tipo (lactosa de la LPD, cacao −1,8, manteca de cacao −0,9, grasa vegetal −1,4, sal 5,85, alcohol 9/grado…). **Todos los coeficientes están en [`domain/constants.js`](domain/constants.js)** para ajustarlos al valor exacto del libro.
+- **PAC objetivo según la temperatura de servicio**: `PAC = 20·|T| + 50 (±10)`, la tabla del libro (−11 ºC → 261-280, −18 ºC → 401-420), generalizada a cualquier temperatura.
+- PAC de cada ingrediente según su tipo (lactosa = 50 % de la LPD con PAC 100, cacao puro −1,8, manteca de cacao −0,9, grasa vegetal −1,4, sal 100, alcohol 9/grado…). Los coeficientes, perfiles y la biblioteca están contrastados con el libro y centralizados en [`domain/constants.js`](domain/constants.js). Los tests reproducen las recetas del libro (crema blanca PAC 266, chocolate PAC 276 y dulzor 249, sorbete de limón PAC 278).
 - El optimizador es un **programa lineal por metas** con GLPK (`glpk.js`): la masa es exacta, los rangos son prioritarios, se acerca al objetivo y siempre devuelve la mejor aproximación indicando qué parámetro no se alcanza y qué ingrediente añadir.
 
 ## Puesta en marcha
@@ -95,7 +95,7 @@ Todas bajo `/api`, con `Authorization: Bearer <jwt>` salvo auth y meta.
 
 ## Cambios respecto a la v1
 
-- Correcciones de cálculo: PAC de frutos secos (`azúcar + (MG − 1,4)` → `azúcar − 1,4·MG`), sal (+1 → +5,85 por %), POD genérico (sumaba el PAC), máximo de alcohol en g/kg.
+- Correcciones de cálculo: PAC de frutos secos (`azúcar + (MG − 1,4)` → `azúcar − 1,4·MG`), sal (PAC 100 por 100 g, según el libro), POD genérico (sumaba el PAC), máximo de alcohol en g/kg.
 - Errores corregidos: `UserRelation` sin importar en ingredientes, `forEach(async)` que respondía antes de guardar, ruta fija al script de Python, falta de comprobación de propiedad al modificar/asociar, `express` no declarado en `package.json`, inserciones sin transacción.
 - Sin dependencia de Python/scipy: el optimizador corre en Node.
 - Front-end rehecho como SPA con diseño nuevo y responsive.

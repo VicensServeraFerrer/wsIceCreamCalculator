@@ -10,9 +10,9 @@
 //
 //  Correcciones respecto a la versión original:
 //    - Frutos secos: el PAC era  azúcar + (MG - 1,4)  → ahora azúcar - 1,4·MG
-//    - Queso/salado: la sal sumaba 1 punto por % → ahora 5,85 por % (PAC 585)
+//    - Queso/salado: la sal tiene PAC 100, como la sacarosa (según el libro)
 //    - Genérico: el POD sumaba el PAC → ahora POD = azúcares (+ lactosa·0,16)
-//    - Lácteos: si no se indica PAC/POD se derivan de la lactosa (LPD·0,53)
+//    - Lácteos: si no se indica PAC/POD se derivan de la lactosa (LPD·0,5)
 //    - La cantidad máxima de alcohol se expresa en gramos por kg de mezcla
 // =============================================================================
 import { COEF, TYPE, INGREDIENT_TYPES } from './constants.js';
@@ -90,7 +90,7 @@ export function deriveIngredient(input = {}) {
         case TYPE.MILK: {
             lactose = LPD * COEF.LACTOSE_IN_LPD;
             PAC = lactose * COEF.LACTOSE_PAC + sugars * COEF.SUGAR_PAC;
-            POD = lactose * COEF.LACTOSE_POD + sugars * COEF.SUGAR_POD;
+            POD = lactose * COEF.LACTOSE_POD_IN_MIX + sugars * COEF.SUGAR_POD;
             break;
         }
         case TYPE.SUGAR: {
@@ -130,7 +130,7 @@ export function deriveIngredient(input = {}) {
             }
             lactose = LPD * COEF.LACTOSE_IN_LPD;
             PAC = sugars * COEF.SUGAR_PAC + cocoa * COEF.COCOA_SOLIDS_PAC + cocoaButter * COEF.COCOA_BUTTER_PAC + lactose * COEF.LACTOSE_PAC;
-            POD = sugars * COEF.SUGAR_POD + lactose * COEF.LACTOSE_POD;
+            POD = sugars * COEF.SUGAR_POD + lactose * COEF.LACTOSE_POD_IN_MIX;
             break;
         }
         case TYPE.NUT: {
@@ -150,7 +150,7 @@ export function deriveIngredient(input = {}) {
             // Si el usuario aporta un PAC, se interpreta como el PAC "sin sal"
             const base = manualPAC ? num(input.PAC) : lactose * COEF.LACTOSE_PAC + sugars * COEF.SUGAR_PAC;
             PAC = base + salt * COEF.SALT_PAC;
-            POD = lactose * COEF.LACTOSE_POD + sugars * COEF.SUGAR_POD;
+            POD = lactose * COEF.LACTOSE_POD_IN_MIX + sugars * COEF.SUGAR_POD;
             break;
         }
         case TYPE.ALCOHOL: {
@@ -178,7 +178,7 @@ export function deriveIngredient(input = {}) {
                 + cocoaButter * COEF.COCOA_BUTTER_PAC
                 + grade * COEF.ALCOHOL_PAC_PER_DEGREE
                 + salt * COEF.SALT_PAC;
-            POD = sugars * COEF.SUGAR_POD + lactose * COEF.LACTOSE_POD;
+            POD = sugars * COEF.SUGAR_POD + lactose * COEF.LACTOSE_POD_IN_MIX;
             if (cocoaButter > MG) MG = cocoaButter;
         }
     }

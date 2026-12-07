@@ -65,7 +65,7 @@ test('flujo completo: registro → ingredientes → optimizar → guardar → pr
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.status, 'optimal', JSON.stringify(r.body.unmet) + JSON.stringify(r.body.lines));
     const pac = r.body.analysis.checks.find(c => c.key === 'pac');
-    assert.equal(pac.target, 300);
+    assert.equal(pac.target, 290);
 
     r = await api('POST', '/families', { name: 'Cremas', description: 'Bases blancas' });
     const famId = r.body.id;
@@ -84,7 +84,7 @@ test('flujo completo: registro → ingredientes → optimizar → guardar → pr
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const recipeId = r.body.id;
     assert.ok(r.body.analysis.score >= 90);
-    assert.ok(Math.abs(r.body.PACTotal - 300) <= 10);
+    assert.ok(Math.abs(r.body.PACTotal - 290) <= 10);
 
     r = await api('GET', '/recipes?q=fiord');
     assert.equal(r.body.length, 1);

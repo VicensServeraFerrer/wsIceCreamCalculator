@@ -22,7 +22,7 @@ try {
     await connectWithRetry();
     console.log('✅ Base de datos sincronizada');
     const r = await recalculateDerivedIngredients();
-    if (r.ingredients) console.log(`🔄 Recalculados ${r.ingredients} ingrediente(s) y ${r.recipes} receta(s) con las fórmulas actuales`);
+    if (r.ingredients) console.log(`🔄 Recalculados ${r.ingredients} ingrediente(s) (${r.library} de la biblioteca actualizados al libro) y ${r.recipes} receta(s)`);
 } catch (err) {
     console.error('❌ No se pudo conectar a la base de datos:', err.message);
     process.exit(1);

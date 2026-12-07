@@ -158,9 +158,11 @@ export function analyzeRecipe({ lines = [], profile = null, servingTemperature =
         const t = targets[p.key];
         if (!t) continue;
         const v = values[p.key];
+        // Tolerancia de redondeo: lo que se muestra como 170 no es «bajo» frente a 170
+        const tol = p.unit === 'pts' ? 0.5 : 0.05;
         let status = 'ok';
-        if (t.min !== null && v < t.min - 1e-9) status = 'low';
-        else if (t.max !== null && v > t.max + 1e-9) status = 'high';
+        if (t.min !== null && v < t.min - tol) status = 'low';
+        else if (t.max !== null && v > t.max + tol) status = 'high';
         const score = mass ? scoreParameter(v, t) : 0;
         scoreSum += score * (WEIGHTS[p.key] ?? 1);
         weightSum += WEIGHTS[p.key] ?? 1;

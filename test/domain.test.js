@@ -11,19 +11,22 @@ import { DEFAULT_PROFILES, TYPE } from '../domain/constants.js';
 const lib = Object.fromEntries(LIBRARY.map((l, i) => [l.name, { ...deriveIngredient(l), ingredientId: i + 1 }]));
 const profile = code => DEFAULT_PROFILES.find(p => p.code === code);
 
-test('PAC objetivo coincide con los valores originales (-11 y -18 ºC) y se generaliza', () => {
-    assert.equal(pacTargetForTemperature(-11).target, 280);
-    assert.equal(pacTargetForTemperature(-18).target, 420);
-    assert.equal(pacTargetForTemperature(-14).target, 340);
-    assert.equal(temperatureForPAC(300), -12);
+test('PAC objetivo según la tabla del libro (-11 ºC → 261-280, -18 ºC → 401-420)', () => {
+    assert.equal(pacTargetForTemperature(-11).target, 270);
+    assert.equal(pacTargetForTemperature(-11).min, 260);
+    assert.equal(pacTargetForTemperature(-11).max, 280);
+    assert.equal(pacTargetForTemperature(-18).target, 410);
+    assert.equal(pacTargetForTemperature(-10).target, 250);
+    assert.equal(temperatureForPAC(290), -12);
     assert.equal(pacTargetForTemperature(12).temperature, -12); // admite positivo
 });
 
 test('ingredientes: lácteos derivan PAC/POD de la lactosa', () => {
-    const milk = deriveIngredient({ ingredientType: TYPE.MILK, ST: 12.4, MG: 3.6, LPD: 8.8 });
-    assert.ok(Math.abs(milk.lactose - 4.664) < 0.01);
-    assert.ok(Math.abs(milk.PAC - 4.664) < 0.01);
-    assert.ok(Math.abs(milk.POD - 0.746) < 0.01);
+    // libro: 490 g de leche entera → 41 g de LPD → 21 puntos de PAC, sin dulzor
+    const milk = deriveIngredient({ ingredientType: TYPE.MILK, ST: 12, MG: 3.6, LPD: 8.4 });
+    assert.ok(Math.abs(milk.lactose - 4.2) < 0.01);
+    assert.ok(Math.abs(milk.PAC * 4.9 - 20.6) < 0.1);
+    assert.equal(milk.POD, 0);
     assert.equal(milk.otherSolids, 0);
 });
 
@@ -33,9 +36,55 @@ test('ingredientes: corrección del PAC de frutos secos (grasa resta 1,4 por %)'
     assert.equal(nut.MGV, 50);
 });
 
-test('ingredientes: sal aporta 5,85 de PAC por %', () => {
+test('ingredientes: la sal tiene PAC 100, como la sacarosa (libro)', () => {
     const salt = deriveIngredient({ ingredientType: TYPE.SALTY, ST: 100, percentsalt: 100 });
-    assert.equal(salt.PAC, 585);
+    assert.equal(salt.PAC, 100);
+});
+
+test('frutos secos: 100 g de pasta de avellana (65 % grasa) endurecen 91 puntos', () => {
+    assert.equal(Math.round(lib['Pasta de avellana tostada'].PAC), -91);
+    // pasta de turrón: 50 % almendra (60 % grasa) + 40 % azúcar → −42 + 40 = −2
+    const turron = deriveIngredient({ ingredientType: TYPE.NUT, ST: 95, percentsugar: 40, MG: 30 });
+    assert.equal(Math.round(turron.PAC), -2);
+});
+
+test('receta del libro: chocolate a -11 ºC (MG 8 %, LPD 8 %, dulzor 249, PAC ≈ 276)', () => {
+    const caseina = deriveIngredient({ ingredientType: TYPE.MILK, ST: 100, LPD: 100, PAC: 0, POD: 0 });
+    const a = analyzeRecipe({
+        profile: profile('chocolate'),
+        lines: [
+            { ingredient: lib['Leche entera'], quantity: 572 },
+            { ingredient: lib['Nata 35 %'], quantity: 115 },
+            { ingredient: caseina, quantity: 10 },
+            { ingredient: lib['Leche en polvo desnatada'], quantity: 15 },
+            { ingredient: lib['Cacao en polvo 22 %'], quantity: 60 },
+            { ingredient: lib['Sacarosa'], quantity: 54 },
+            { ingredient: lib['Neutro para cremas'], quantity: 4 },
+            { ingredient: lib['Yema de huevo'], quantity: 20 },
+            { ingredient: lib['Azúcar invertido'], quantity: 150 },
+        ],
+    });
+    assert.ok(Math.abs(a.values.fat - 8) < 0.1, `MG ${a.values.fat}`);
+    assert.ok(Math.abs(a.values.lpd - 8) < 0.1, `LPD ${a.values.lpd}`);
+    assert.ok(Math.abs(a.values.pod - 249) < 0.5, `POD ${a.values.pod}`);
+    assert.ok(Math.abs(a.values.pac - 276) < 3, `PAC ${a.values.pac}`);
+    assert.ok(a.values.pac >= 260 && a.values.pac <= 280);
+});
+
+test('receta del libro: sorbete de limón a -11 ºC (dulzor 230, PAC 278)', () => {
+    const a = analyzeRecipe({
+        profile: profile('sorbet'),
+        lines: [
+            { ingredient: lib['Agua'], quantity: 465 },
+            { ingredient: lib['Sacarosa'], quantity: 187 },
+            { ingredient: lib['Neutro para sorbetes'], quantity: 6 },
+            { ingredient: lib['Dextrosa'], quantity: 40 },
+            { ingredient: lib['Zumo de limón'], quantity: 300 },
+        ],
+    });
+    // el libro suma también 2 g de piel rallada; aquí la mezcla pesa 998 g
+    assert.ok(Math.abs(a.values.pod - 230) < 1, `POD ${a.values.pod}`);
+    assert.ok(Math.abs(a.values.pac - 278) < 1, `PAC ${a.values.pac}`);
 });
 
 test('cacao: ejemplo del libro (50 g de cacao 22 % endurecen 80 puntos)', () => {
@@ -54,10 +103,10 @@ test('cacao: ejemplo del libro (50 g de cacao 22 % endurecen 80 puntos)', () => 
     // 50 g de manteca de cacao endurecen 45 puntos
     const butter = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 100, percentCocoaButter: 100 });
     assert.equal(butter.PAC * 50 / 100, -45);
-    // cobertura 70 %: 40 % manteca + 30 % cacao puro
-    const cob = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 99, percentsugar: 29, MG: 40, totalCocoa: 70 });
-    assert.equal(cob.percentCocoa, 30);
-    assert.equal(cob.PAC, 29 - 30 * 1.8 - 40 * 0.9);
+    // cobertura 70 % del libro: 42 % manteca + 28 % cacao puro + 30 % azúcar
+    const cob = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 100, percentsugar: 30, MG: 42, totalCocoa: 70 });
+    assert.equal(cob.percentCocoa, 28);
+    assert.ok(Math.abs(cob.PAC - (30 - 28 * 1.8 - 42 * 0.9)) < 1e-9);
     // aviso si se confunde cacao total con cacao puro
     assert.ok(deriveIngredient({ ingredientType: TYPE.COCOA, ST: 100, percentCocoa: 100, percentCocoaButter: 22 }).warnings.length);
 });
@@ -78,22 +127,26 @@ test('ingredientes: PAC/POD manuales tienen prioridad', () => {
     assert.equal(dex.percentsugar, 100);
 });
 
-test('analizador: suma de columnas sobre 1000 g', () => {
+test('receta del libro: crema blanca a -11 ºC (MG 8, dulzor 18, LPD 10, PAC 266)', () => {
+    // azúcares del ejemplo del libro: 140 sacarosa + 20 dextrosa + 20 invertido + 50 lactosa = 266
     const a = analyzeRecipe({
         lines: [
-            { ingredient: lib['Leche entera'], quantity: 616 },
-            { ingredient: lib['Nata 35 %'], quantity: 164 },
-            { ingredient: lib['Leche en polvo desnatada'], quantity: 33 },
-            { ingredient: lib['Sacarosa'], quantity: 130 },
-            { ingredient: lib['Dextrosa'], quantity: 53 },
+            { ingredient: lib['Leche entera'], quantity: 611 },
+            { ingredient: lib['Nata 35 %'], quantity: 166 },
+            { ingredient: lib['Leche en polvo desnatada'], quantity: 39 },
+            { ingredient: lib['Sacarosa'], quantity: 140 },
+            { ingredient: lib['Dextrosa'], quantity: 20 },
+            { ingredient: lib['Azúcar invertido'], quantity: 20 },
             { ingredient: lib['Neutro para cremas'], quantity: 4 },
         ],
         profile: profile('cream'),
         servingTemperature: -11,
     });
     assert.equal(a.totalMass, 1000);
-    assert.ok(a.values.pac > 270 && a.values.pac < 290, `PAC ${a.values.pac}`);
-    assert.ok(a.values.fat > 7.5 && a.values.fat < 8.5);
+    assert.ok(Math.abs(a.values.pac - 266) < 0.5, `PAC ${a.values.pac}`);
+    assert.equal(a.values.pod, 180);
+    assert.ok(Math.abs(a.values.fat - 8) < 0.05);
+    assert.ok(Math.abs(a.values.lpd - 10) < 0.05);
     assert.ok(a.score >= 90);
     assert.equal(a.diagnostics[0].level, 'success');
 });
@@ -122,7 +175,7 @@ test('analizador: alérgenos y coste', () => {
 
 test('perfil: el PAC sale de la temperatura de servicio', () => {
     const t = resolveTargets(profile('cream'), -14);
-    assert.equal(t.pac.target, 340);
+    assert.equal(t.pac.target, 330);
 });
 
 test('optimizador: equilibra una base blanca dentro de todos los rangos', async () => {

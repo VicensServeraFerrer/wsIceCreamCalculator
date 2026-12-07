@@ -40,42 +40,53 @@ export const TYPE = Object.fromEntries(INGREDIENT_TYPES.map(t => [t.code.toUpper
 
 // ---- Coeficientes de PAC / POD ---------------------------------------------
 export const COEF = {
-    // Lactosa: PAC 100, POD 16 (sacarosa = 100)
+    // Todos los valores están contrastados con el libro (páginas citadas de la
+    // edición digitalizada de «Los secretos del helado»).
+    //
+    // Lactosa: PAC 100 (igual que la sacarosa), POD 16. En las tablas del libro
+    // la lactosa suma PAC (leche entera 490 g → 41 de LPD → 21 de PAC) pero NO
+    // suma dulzor: la columna «dulzor» sólo recoge los azúcares añadidos. Para
+    // que los números coincidan con los del libro el dulzor de la lactosa no se
+    // cuenta en el POD de la mezcla (LACTOSE_POD_IN_MIX = 0).
     LACTOSE_PAC: 1.0,
     LACTOSE_POD: 0.16,
-    // Fracción de lactosa dentro de los sólidos lácteos no grasos (LPD / SLNG).
-    // Leche: ~4,7 g de lactosa en ~8,9 g de SLNG → 0,53
-    LACTOSE_IN_LPD: 0.53,
-    // Azúcares de la fruta (se toma la equivalencia simplificada 1:1 que usa
-    // la versión original del proyecto)
+    LACTOSE_POD_IN_MIX: 0,
+    // La leche en polvo desnatada (LPD) tiene un 50 % de lactosa (p. 58)
+    LACTOSE_IN_LPD: 0.5,
+    // Azúcares de la fruta: cuentan 1:1 como sacarosa en PAC y en dulzor
+    // (sorbete de limón: 300 g de zumo → 15 de dulzor y 15 de PAC)
     FRUIT_SUGAR_PAC: 1.0,
     FRUIT_SUGAR_POD: 1.0,
     // Azúcares genéricos (chocolate, frutos secos, licores…) ≈ sacarosa
     SUGAR_PAC: 1.0,
     SUGAR_POD: 1.0,
-    // Endurecimiento provocado por los sólidos del cacao y la manteca de cacao
+    // Endurecimiento del cacao: cacao puro (sin grasa) · 1,8 y manteca · 0,9
+    // (60 g de cacao en polvo = 47 g cacao puro + 13 g grasa → −97)
     COCOA_SOLIDS_PAC: -1.8,
     COCOA_BUTTER_PAC: -0.9,
-    // Endurecimiento provocado por la grasa vegetal / de frutos secos
+    // Endurecimiento de la grasa vegetal de los frutos secos: · 1,4
+    // (100 g de pasta de avellana con 65 % de grasa → −91)
     VEGETABLE_FAT_PAC: -1.4,
-    // Alcohol: puntos de PAC por cada grado (% vol) de la bebida
+    // Alcohol: 9 puntos de PAC por cada grado (100 g de destilado de 40º → 360)
     ALCOHOL_PAC_PER_DEGREE: 9,
     // Densidad del etanol: convierte % vol a % peso aproximado
     ETHANOL_DENSITY: 0.789,
-    // Sal (NaCl): PAC 585 por 100 g
-    SALT_PAC: 5.85,
-    // PAC mínimo que deben aportar los azúcares en una receta con alcohol
-    // (se usa para calcular la cantidad máxima admisible de una bebida)
+    // Sal: «igual que la sacarosa, es anticongelante y tiene un PAC de 100»
+    // (cremas saladas, 4-8 g por kg de mezcla)
+    SALT_PAC: 1.0,
+    // Dulzor mínimo en los helados de licor: 15 % de sacarosa → 150 puntos de
+    // PAC que se reservan a los azúcares
     MIN_SUGAR_PAC: 150,
 };
 
 // ---- Temperatura de servicio → PAC objetivo --------------------------------
-// La versión anterior sólo contemplaba -11 ºC (PAC 280-299) y -18 ºC (PAC
-// 400-419). Ambos puntos están sobre la recta PAC = 20·|T| + 60, por lo que se
-// generaliza a cualquier temperatura de servicio entre -6 y -24 ºC.
+// Tabla del libro (p. 76): cada grado más de frío pide 20 puntos más de PAC
+//   -10 ºC → 241-260 · -11 ºC → 261-280 · … · -18 ºC → 401-420
+// es decir, PAC = 20·|T| + 50 ± 10 (-11 ºC → 270, -18 ºC → 410), que es lo que
+// usa el libro en sus fórmulas (270 y 410 puntos en los helados de licor).
 export const SERVING = {
     SLOPE: 20,
-    INTERCEPT: 60,
+    INTERCEPT: 50,
     TOLERANCE: 10,     // ± puntos aceptables alrededor del objetivo
     MIN_T: -24,
     MAX_T: -6,
@@ -103,82 +114,84 @@ export const PARAMETER_KEYS = PARAMETERS.map(p => p.key);
 // restringen. El PAC no se fija en el perfil: se deriva de la temperatura de
 // servicio. Todos son editables desde la aplicación (perfiles de usuario).
 export const DEFAULT_PROFILES = [
+    // Parámetros del libro para cada familia a -11 ºC (MG, dulzor, LPD, ST).
+    // El «dulzor» del libro es el POD de la mezcla en %: 18 % ⇢ 180 puntos.
     {
         code: 'cream', name: 'Helado de crema (base blanca)',
-        description: 'Fiordilatte, vainilla, yogur, cremas de sabor neutro.',
+        description: 'Cremas blancas, vainilla, yogur, huevo. Libro: MG 8 %, dulzor 18 % (17-22), LPD 10 % máx., ST ≈ 36 %.',
         servingTemperature: -11,
         targets: {
-            sugars:      { min: 16, target: 18,  max: 22 },
-            fat:         { min: 6,  target: 8,   max: 12 },
-            lpd:         { min: 8,  target: 9.5, max: 11 },
-            otherSolids: { min: 0,  target: 0.5, max: 5 },
-            totalSolids: { min: 32, target: 37,  max: 42 },
-            pod:         { min: 160, target: 175, max: 200 },
+            sugars:      { min: 15, target: 17.5, max: 21 },
+            fat:         { min: 6,  target: 8,    max: 10 },
+            lpd:         { min: 8,  target: 9.5,  max: 10 },
+            otherSolids: { min: 0,  target: 0.5,  max: 3 },
+            totalSolids: { min: 34, target: 36,   max: 40 },
+            pod:         { min: 170, target: 180, max: 220 },
         },
     },
     {
         code: 'chocolate', name: 'Helado de chocolate',
-        description: 'Chocolate negro o con leche, cacao en polvo.',
+        description: 'Cacao en polvo o coberturas. Libro: MG 8 % (contando la manteca de la cobertura), LPD 8 %, dulzor ≈ 25 % para compensar el amargor, ST ≈ 38 %.',
         servingTemperature: -11,
         targets: {
-            sugars:      { min: 18, target: 20, max: 24 },
-            fat:         { min: 6,  target: 9,  max: 13 },
-            lpd:         { min: 6,  target: 8,  max: 10 },
-            otherSolids: { min: 2,  target: 5,  max: 9 },
-            totalSolids: { min: 36, target: 40, max: 44 },
-            pod:         { min: 170, target: 190, max: 210 },
-            cocoa:       { min: 2,  target: 4,  max: 8 },
+            sugars:      { min: 15, target: 17,  max: 21 },
+            fat:         { min: 6,  target: 8,   max: 10 },
+            lpd:         { min: 6,  target: 8,   max: 9 },
+            otherSolids: { min: 3,  target: 5.5, max: 8 },
+            totalSolids: { min: 36, target: 38,  max: 41 },
+            pod:         { min: 220, target: 250, max: 270 },
+            cocoa:       { min: 3,  target: 4.7, max: 7 },
         },
     },
     {
         code: 'nuts', name: 'Helado de frutos secos',
-        description: 'Pistacho, avellana, almendra, cacahuete…',
+        description: 'Pastas de avellana, pistacho, almendra, turrón… Libro: MG 8 %, LPD 8 %, dulzor ≈ 24 %, ST ≈ 39 %.',
         servingTemperature: -11,
         targets: {
-            sugars:      { min: 16, target: 19, max: 22 },
-            fat:         { min: 8,  target: 11, max: 14 },
-            lpd:         { min: 6,  target: 8,  max: 10 },
-            otherSolids: { min: 2,  target: 4,  max: 7 },
-            totalSolids: { min: 36, target: 40, max: 44 },
-            pod:         { min: 160, target: 180, max: 200 },
+            sugars:      { min: 18, target: 21.5, max: 24 },
+            fat:         { min: 7,  target: 8,    max: 10 },
+            lpd:         { min: 6,  target: 8,    max: 9 },
+            otherSolids: { min: 2,  target: 4.5,  max: 7 },
+            totalSolids: { min: 36, target: 39,   max: 41 },
+            pod:         { min: 210, target: 236, max: 260 },
         },
     },
     {
-        code: 'milk_fruit', name: 'Helado de fruta con leche',
-        description: 'Plátano, fresa con nata, mango-yogur…',
+        code: 'milk_fruit', name: 'Crema de frutas',
+        description: 'Fruta con leche y nata. Libro: MG entre 4 y 6 % como máximo, LPD hasta 10 %, dulzor como las cremas blancas (≈ 18 %).',
         servingTemperature: -11,
         targets: {
-            sugars:      { min: 20, target: 23, max: 26 },
-            fat:         { min: 2,  target: 4,  max: 7 },
-            lpd:         { min: 4,  target: 6,  max: 8 },
+            sugars:      { min: 16, target: 18,  max: 22 },
+            fat:         { min: 4,  target: 5,   max: 6 },
+            lpd:         { min: 6,  target: 8,   max: 10 },
             otherSolids: { min: 0.5, target: 1.5, max: 4 },
-            totalSolids: { min: 30, target: 34, max: 38 },
-            pod:         { min: 190, target: 210, max: 240 },
+            totalSolids: { min: 30, target: 33,  max: 37 },
+            pod:         { min: 170, target: 180, max: 220 },
         },
     },
     {
         code: 'sorbet', name: 'Sorbete de fruta',
-        description: 'Sin lácteos: limón, frambuesa, mango…',
+        description: 'Sin grasa ni leche. Libro: agua ≥ 70 %, dulzor entre 5 y 8 puntos por encima de las cremas (sorbete de limón: 23 %).',
         servingTemperature: -11,
         targets: {
-            sugars:      { min: 24, target: 27, max: 32 },
-            fat:         { min: 0,  target: 0,  max: 2 },
-            lpd:         { min: 0,  target: 0,  max: 1 },
-            otherSolids: { min: 0.3, target: 1, max: 4 },
-            totalSolids: { min: 28, target: 31, max: 35 },
-            pod:         { min: 220, target: 250, max: 280 },
+            sugars:      { min: 22, target: 25,  max: 30 },
+            fat:         { min: 0,  target: 0,   max: 1 },
+            lpd:         { min: 0,  target: 0,   max: 1 },
+            otherSolids: { min: 0.3, target: 1,  max: 4 },
+            totalSolids: { min: 25, target: 28,  max: 32 },
+            pod:         { min: 220, target: 240, max: 260 },
         },
     },
     {
-        code: 'savory', name: 'Helado salado / gastronómico',
-        description: 'Queso, aceite, foie, tomate… poco dulce; el PAC se compensa con sal y dextrosa.',
+        code: 'savory', name: 'Crema salada',
+        description: 'Queso, foie, salmón, aceite… Libro: MG entre 4 y 6 % (hasta 8 % con ingredientes grasos), LPD hasta 10 %, dulzor mínimo con dextrosa, 4-8 g de sal por kg.',
         servingTemperature: -11,
         targets: {
-            sugars:      { min: 4,  target: 8,  max: 12 },
-            fat:         { min: 6,  target: 10, max: 15 },
-            lpd:         { min: 6,  target: 9,  max: 11 },
+            sugars:      { min: 4,  target: 9,  max: 14 },
+            fat:         { min: 4,  target: 6,  max: 8 },
+            lpd:         { min: 6,  target: 9,  max: 10 },
             otherSolids: { min: 0,  target: 3,  max: 10 },
-            totalSolids: { min: 28, target: 34, max: 40 },
+            totalSolids: { min: 26, target: 32, max: 38 },
             pod:         { min: 40, target: 70, max: 100 },
         },
     },

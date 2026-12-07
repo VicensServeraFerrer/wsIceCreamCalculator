@@ -56,7 +56,7 @@ export default async function homeView(root, { store }) {
           ${raw(productions.length ? `<table class="table compact"><tbody>${productions.map(p => html`<tr><td><b>${p.lot}</b><div class="small muted">${p.recipeName}</div></td><td class="small">${date(p.producedAt)}</td><td class="right num">${fmt(p.mixKg, 2)} kg</td></tr>`).join('')}</tbody></table>`
             : '<div class="card-body"><p class="muted small">Todavía no has registrado ningún lote.</p></div>')}
         </div>
-        <div class="callout small">💡 <b>Consejo:</b> el PAC objetivo depende de la temperatura de la vitrina. A −11 ºC necesitas ≈ 280; a −14 ºC ≈ 340 y a −18 ºC ≈ 420. <a href="#/guide">Más en la guía →</a></div>
+        <div class="callout small">💡 <b>Consejo:</b> el PAC objetivo depende de la temperatura de la vitrina. A −11 ºC necesitas 261-280; a −14 ºC ≈ 330 y a −18 ºC 401-420. <a href="#/guide">Más en la guía →</a></div>
       </div>
     </div>`;
     void $;
