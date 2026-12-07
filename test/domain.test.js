@@ -114,6 +114,17 @@ test('cacao: ejemplo del libro (50 g de cacao 22 % endurecen 80 puntos)', () => 
     assert.ok(deriveIngredient({ ingredientType: TYPE.COCOA, ST: 100, percentCocoa: 100, percentCocoaButter: 22 }).warnings.length);
 });
 
+test('cacao y lácteos: PAC de la tabla general del libro (pp. 410-411)', () => {
+    const book = {
+        'Cacao en polvo 22 %': -160, 'Manteca de cacao': -90, 'Chocolate negro 70 %': -58,
+        'Cobertura negra 65 %': -46, 'Cobertura negra 60 %': -34, 'Cobertura negra 55 %': -23,
+        'Cobertura de leche 40 %': 4, 'Chocolate blanco': 25,
+        'Leche en polvo desnatada': 50, 'Leche en polvo 22 % grasa': 39, 'Leche en polvo semidesnatada': 45,
+        'Yogur natural entero': 5, 'Lactosa': 100, 'Caramelo': 100,
+    };
+    for (const [name, pac] of Object.entries(book)) assert.ok(Math.abs(lib[name].PAC - pac) <= 0.6, `${name}: ${lib[name].PAC} ≠ ${pac}`);
+});
+
 test('ingredientes: chocolate y alcohol', () => {
     const choc = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 99, percentsugar: 29, percentCocoa: 30, percentCocoaButter: 40 });
     assert.equal(choc.PAC, 29 - 30 * 1.8 - 40 * 0.9);

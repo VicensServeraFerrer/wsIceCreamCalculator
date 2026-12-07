@@ -15,10 +15,11 @@ import { visibleUserIds } from './access.js';
 
 const FIELDS = ['PAC', 'POD', 'MG', 'MGV', 'percentCocoa', 'percentCocoaButter', 'otherSolids', 'lactose', 'water'];
 
-// Valores que tenía la biblioteca antes de ajustarla al libro
+// Valores que tuvo la biblioteca antes de ajustarla al libro (uno o varios juegos)
 const OLD_LIBRARY = {
     'Leche entera': { ST: 12.4, LPD: 8.8 },
-    'Leche desnatada': { ST: 9, LPD: 8.8 },
+    'Leche desnatada': [{ ST: 9, LPD: 8.8 }, { ST: 8.6, MG: 0.2, LPD: 8.4 }],
+    'Yogur natural entero': { ST: 13, MG: 3.5, LPD: 9.5 },
     'Nata 35 %': { ST: 40.5, LPD: 5.5 },
     'Leche en polvo desnatada': { ST: 97, MG: 1, LPD: 96 },
     'Azúcar invertido': { PAC: 142, POD: 98 },
@@ -29,12 +30,30 @@ const OLD_LIBRARY = {
     'Pasta de avellana tostada': { ST: 99, percentsugar: 4, MG: 62 },
     'Pasta de pistacho pura': { ST: 98, percentsugar: 6, MG: 50 },
     'Pasta de cacahuete': { ST: 98, percentsugar: 5, MG: 50 },
-    'Yema de huevo': { ST: 50 },
-    'Fresa': { percentsugar: 7 },
-    'Frambuesa': { percentsugar: 4.5 },
-    'Plátano': { percentsugar: 17 },
-    'Mango': { percentsugar: 14 },
-    'Zumo de limón': { ST: 9, percentsugar: 2.5 },
+    'Yema de huevo': [{ ST: 50 }, { ST: 55 }],
+    // Frutas: sólidos orientativos → sólidos = azúcar (tabla del libro)
+    'Zumo de limón': [{ ST: 9, percentsugar: 2.5 }, { ST: 8, percentsugar: 5 }],
+    'Zumo de lima': [{ ST: 8, percentsugar: 5 }],
+    'Zumo de pomelo': [{ ST: 12, percentsugar: 11 }],
+    'Zumo de naranja': [{ ST: 15, percentsugar: 14 }],
+    'Zumo de mandarina': [{ ST: 11, percentsugar: 9 }],
+    'Fresa': [{ percentsugar: 7 }, { ST: 10, percentsugar: 8 }],
+    'Frambuesa': [{ percentsugar: 4.5 }, { ST: 14, percentsugar: 8 }],
+    'Mora': [{ ST: 15, percentsugar: 12 }],
+    'Plátano': [{ percentsugar: 17 }, { ST: 25, percentsugar: 20 }],
+    'Mango': [{ percentsugar: 14 }, { ST: 17, percentsugar: 10 }],
+    'Piña': [{ ST: 15, percentsugar: 13 }],
+    'Melocotón': [{ ST: 13, percentsugar: 11 }],
+    'Pera': [{ ST: 16, percentsugar: 13 }],
+    'Manzana': [{ ST: 15, percentsugar: 12 }],
+    'Albaricoque': [{ ST: 14, percentsugar: 12 }],
+    'Pulpa de fruta de la pasión': [{ ST: 12, percentsugar: 7 }],
+    'Cereza': [{ ST: 17, percentsugar: 14 }],
+    'Kiwi': [{ ST: 15, percentsugar: 8 }],
+    'Higo': [{ ST: 20, percentsugar: 14 }],
+    'Uva': [{ ST: 18, percentsugar: 16 }],
+    'Sandía': [{ ST: 8, percentsugar: 6 }],
+    'Papaya': [{ ST: 12, percentsugar: 8 }],
 };
 const LIB_BY_NAME = Object.fromEntries(LIBRARY.map(l => [l.name, l]));
 const same = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
@@ -43,7 +62,8 @@ function libraryPatch(row) {
     const old = OLD_LIBRARY[row.name];
     const lib = LIB_BY_NAME[row.name];
     if (!old || !lib || Number(row.ingredientType) !== lib.ingredientType) return null;
-    if (!Object.entries(old).every(([k, v]) => same(row[k], v))) return null;
+    const variants = Array.isArray(old) ? old : [old];
+    if (!variants.some(o => Object.entries(o).every(([k, v]) => same(row[k], v)))) return null;
     const patch = {};
     for (const k of ['ST', 'MG', 'LPD', 'percentsugar', 'percentCocoa', 'percentCocoaButter', 'PAC', 'POD', 'description']) {
         if (lib[k] !== undefined) patch[k] = lib[k];
