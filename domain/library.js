@@ -63,9 +63,15 @@ export const LIBRARY = [
     { name: 'Chocolate con leche 35 %', ingredientType: TYPE.COCOA, ST: 99, percentsugar: 44, percentCocoa: 6, percentCocoaButter: 22, MG: 28, LPD: 20, allergens: ['milk', 'soy'] },
 
     // ---- Frutos secos ------------------------------------------------------------
-    { name: 'Pasta de pistacho pura', ingredientType: TYPE.NUT, ST: 98, percentsugar: 6, MG: 50, orientativeQuantity: 100, allergens: ['nuts'] },
-    { name: 'Pasta de avellana tostada', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 65, orientativeQuantity: 100, allergens: ['nuts'] },
-    { name: 'Pasta de cacahuete', ingredientType: TYPE.NUT, ST: 98, percentsugar: 5, MG: 50, orientativeQuantity: 100, allergens: ['peanuts'] },
+    // Tabla general de ingredientes del libro (p. 411): grasa y endurecimiento
+    // por 100 g (grasa vegetal · 1,4). Pastas 100 % puras, sin azúcar.
+    { name: 'Pasta de avellana tostada', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 65, orientativeQuantity: 100, allergens: ['nuts'], description: 'Libro: 65 % grasa → −91 de PAC por 100 g' },
+    { name: 'Pasta de almendra', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 60, orientativeQuantity: 100, allergens: ['nuts'], description: 'Libro: 60 % grasa → −84 de PAC por 100 g' },
+    { name: 'Pasta de nuez', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 64, orientativeQuantity: 100, allergens: ['nuts'], description: 'Libro: 64 % grasa → −90 de PAC por 100 g' },
+    { name: 'Pasta de piñones', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 62, orientativeQuantity: 100, allergens: ['nuts'], description: 'Libro: 62 % grasa → −87 de PAC por 100 g' },
+    { name: 'Pasta de pistacho pura', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 50, orientativeQuantity: 100, allergens: ['nuts'], description: 'Libro: 50 % grasa → −70 de PAC por 100 g' },
+    { name: 'Pasta de turrón 50 % almendra', ingredientType: TYPE.NUT, ST: 100, percentsugar: 40, MG: 30, orientativeQuantity: 120, allergens: ['nuts'], description: 'Libro: 50 % almendra + 40 % azúcar; el azúcar compensa la grasa (−42 + 40 = −2)' },
+    { name: 'Pasta de cacahuete', ingredientType: TYPE.NUT, ST: 100, percentsugar: 0, MG: 50, orientativeQuantity: 100, allergens: ['peanuts'], description: 'Libro: 50 % grasa → −70 de PAC por 100 g' },
 
     // ---- Especias ----------------------------------------------------------------
     { name: 'Vaina de vainilla', ingredientType: TYPE.SPICE, ST: 80, proportion: 1.5 },

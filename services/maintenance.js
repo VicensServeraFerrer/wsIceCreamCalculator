@@ -27,6 +27,8 @@ const OLD_LIBRARY = {
     'Miel': { PAC: 152, POD: 104 },
     'Chocolate negro 70 %': { ST: 99, percentsugar: 29, percentCocoa: 30, percentCocoaButter: 40 },
     'Pasta de avellana tostada': { ST: 99, percentsugar: 4, MG: 62 },
+    'Pasta de pistacho pura': { ST: 98, percentsugar: 6, MG: 50 },
+    'Pasta de cacahuete': { ST: 98, percentsugar: 5, MG: 50 },
     'Yema de huevo': { ST: 50 },
     'Fresa': { percentsugar: 7 },
     'Frambuesa': { percentsugar: 4.5 },

@@ -43,6 +43,9 @@ test('ingredientes: la sal tiene PAC 100, como la sacarosa (libro)', () => {
 
 test('frutos secos: 100 g de pasta de avellana (65 % grasa) endurecen 91 puntos', () => {
     assert.equal(Math.round(lib['Pasta de avellana tostada'].PAC), -91);
+    // tabla general del libro (p. 411)
+    const book = { 'Pasta de almendra': -84, 'Pasta de nuez': -90, 'Pasta de piñones': -87, 'Pasta de pistacho pura': -70, 'Pasta de cacahuete': -70, 'Pasta de turrón 50 % almendra': -2 };
+    for (const [name, pac] of Object.entries(book)) assert.equal(Math.round(lib[name].PAC), pac, name);
     // pasta de turrón: 50 % almendra (60 % grasa) + 40 % azúcar → −42 + 40 = −2
     const turron = deriveIngredient({ ingredientType: TYPE.NUT, ST: 95, percentsugar: 40, MG: 30 });
     assert.equal(Math.round(turron.PAC), -2);
