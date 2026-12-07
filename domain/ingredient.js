@@ -27,7 +27,7 @@ export const FIELDS_BY_TYPE = {
     [TYPE.MILK]:    ['ST', 'MG', 'LPD', 'percentsugar', 'PAC', 'POD'],
     [TYPE.SUGAR]:   ['ST', 'percentsugar', 'PAC', 'POD'],
     [TYPE.FRUIT]:   ['ST', 'percentsugar', 'MG', 'orientativeQuantity'],
-    [TYPE.COCOA]:   ['ST', 'percentsugar', 'percentCocoa', 'percentCocoaButter', 'MG', 'LPD'],
+    [TYPE.COCOA]:   ['ST', 'percentsugar', 'MG', 'totalCocoa', 'percentCocoaButter', 'percentCocoa', 'LPD'],
     [TYPE.NUT]:     ['ST', 'percentsugar', 'MG', 'orientativeQuantity'],
     [TYPE.SPICE]:   ['ST', 'proportion'],
     [TYPE.CHEESE]:  ['ST', 'MG', 'LPD', 'percentsalt', 'PAC'],
@@ -45,8 +45,9 @@ export const FIELD_META = {
     MGV:                 { label: 'De la cual grasa vegetal', unit: '%', min: 0, max: 100, help: 'Endurece: resta 1,4 puntos de PAC por %' },
     LPD:                 { label: 'LPD (sólidos lácteos no grasos)', unit: '%', min: 0, max: 100, help: 'Leche entera ≈ 8,7 · Nata ≈ 5,5 · Leche en polvo desnatada ≈ 96' },
     percentsugar:        { label: 'Azúcares', unit: '%', min: 0, max: 100, help: 'Sin contar la lactosa' },
-    percentCocoa:        { label: 'Cacao seco desgrasado', unit: '%', min: 0, max: 100 },
-    percentCocoaButter:  { label: 'Manteca de cacao', unit: '%', min: 0, max: 100 },
+    totalCocoa:          { label: 'Cacao total (etiqueta)', unit: '%', min: 0, max: 100, help: 'Opcional. P. ej. 70 en una cobertura del 70 % (manteca + cacao puro)' },
+    percentCocoa:        { label: 'Cacao puro (sin grasa)', unit: '%', min: 0, max: 100, help: 'Endurece 1,8 por gramo. Vacío: cacao total − manteca, o el resto de sólidos' },
+    percentCocoaButter:  { label: 'Manteca de cacao', unit: '%', min: 0, max: 100, help: 'Endurece 0,9 por gramo. Vacío: toda la grasa es manteca' },
     percentsalt:         { label: 'Sal', unit: '%', min: 0, max: 100 },
     grade:               { label: 'Graduación alcohólica', unit: '% vol', min: 0, max: 100 },
     PAC:                 { label: 'PAC', unit: 'pts/100 g', help: 'Sacarosa = 100. Déjalo vacío para que se calcule.' },
@@ -73,8 +74,8 @@ export function deriveIngredient(input = {}) {
     let MGV = num(input.MGV);
     const LPD = num(input.LPD);
     let sugars = num(input.percentsugar);
-    const cocoa = num(input.percentCocoa);
-    const cocoaButter = num(input.percentCocoaButter);
+    let cocoa = num(input.percentCocoa);
+    let cocoaButter = num(input.percentCocoaButter);
     const salt = num(input.percentsalt);
     const grade = num(input.grade);
 
@@ -105,7 +106,28 @@ export function deriveIngredient(input = {}) {
             break;
         }
         case TYPE.COCOA: {
+            // Corvitto: el endurecimiento del cacao es la suma de
+            //   cacao puro (sin grasa) · 1,8  +  manteca de cacao · 0,9
+            // Ej.: cacao en polvo 22 % grasa / 78 % cacao puro → 50 g endurecen
+            //      11·0,9 + 39·1,8 = 80 puntos.
+            // Se admiten las formas habituales de dar los datos:
+            //   - manteca de cacao vacía → toda la grasa (MG) es manteca de cacao
+            //   - "cacao total" (etiqueta, p. ej. cobertura 70 %) → puro = total − manteca
+            //   - cacao puro vacío → el resto de sólidos (ST − azúcares − MG − LPD)
+            if (!(cocoaButter > 0) && MG > 0) {
+                cocoaButter = MG;
+                if (LPD > 0) warnings.push('Hay LPD (chocolate con leche): indica la manteca de cacao por separado, porque la grasa láctea no endurece como la manteca.');
+            }
             MG = Math.max(MG, cocoaButter);
+            if (!(cocoa > 0)) {
+                if (num(input.totalCocoa) > 0) cocoa = Math.max(0, num(input.totalCocoa) - cocoaButter);
+                else cocoa = Math.max(0, ST - sugars - MG - LPD);
+            } else if (cocoa + cocoaButter > ST + 0.5) {
+                warnings.push(`Cacao puro (${round(cocoa, 1)} %) + manteca (${round(cocoaButter, 1)} %) superan los sólidos: ¿has puesto el cacao total en vez del cacao puro sin grasa?`);
+            }
+            if (num(input.totalCocoa) > 0 && Math.abs(cocoa + cocoaButter - num(input.totalCocoa)) > 0.5) {
+                warnings.push(`Cacao puro + manteca (${round(cocoa + cocoaButter, 1)} %) no coincide con el cacao total indicado (${round(num(input.totalCocoa), 1)} %).`);
+            }
             lactose = LPD * COEF.LACTOSE_IN_LPD;
             PAC = sugars * COEF.SUGAR_PAC + cocoa * COEF.COCOA_SOLIDS_PAC + cocoaButter * COEF.COCOA_BUTTER_PAC + lactose * COEF.LACTOSE_PAC;
             POD = sugars * COEF.SUGAR_POD + lactose * COEF.LACTOSE_POD;

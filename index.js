@@ -1,6 +1,7 @@
 import config from './config/index.js';
 import { initDatabase, sequelize } from './database/index.js';
 import { createApp } from './app.js';
+import { recalculateDerivedIngredients } from './services/maintenance.js';
 
 // En plataformas como Railway la base de datos puede tardar unos segundos en
 // estar disponible tras un despliegue: se reintenta la conexión.
@@ -20,6 +21,8 @@ async function connectWithRetry(retries = 10, delayMs = 3000) {
 try {
     await connectWithRetry();
     console.log('✅ Base de datos sincronizada');
+    const r = await recalculateDerivedIngredients();
+    if (r.ingredients) console.log(`🔄 Recalculados ${r.ingredients} ingrediente(s) y ${r.recipes} receta(s) con las fórmulas actuales`);
 } catch (err) {
     console.error('❌ No se pudo conectar a la base de datos:', err.message);
     process.exit(1);

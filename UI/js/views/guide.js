@@ -35,7 +35,7 @@ export default async function guideView(root, { store }) {
             <tr><td>🥛 Lácteos</td><td>lactosa (LPD · ${fmt(C.LACTOSE_IN_LPD, 2)}) · ${fmt(C.LACTOSE_PAC, 1)} + azúcares añadidos</td></tr>
             <tr><td>🍬 Azúcares</td><td>valor de la ficha técnica (sacarosa 100, dextrosa 190…)</td></tr>
             <tr><td>🍓 Fruta</td><td>azúcares · ${fmt(C.FRUIT_SUGAR_PAC, 1)}</td></tr>
-            <tr><td>🍫 Cacao</td><td>azúcares − cacao seco · ${fmt(-C.COCOA_SOLIDS_PAC, 1)} − manteca de cacao · ${fmt(-C.COCOA_BUTTER_PAC, 1)}</td></tr>
+            <tr><td>🍫 Cacao</td><td>azúcares − cacao puro sin grasa · ${fmt(-C.COCOA_SOLIDS_PAC, 1)} − manteca de cacao · ${fmt(-C.COCOA_BUTTER_PAC, 1)}<div class="small muted">Ej. del libro: 50 g de cacao en polvo (22 % grasa, 78 % cacao puro) → 11 · 0,9 + 39 · 1,8 = 80 puntos de endurecimiento. Si no indicas la manteca, toda la grasa se toma como manteca; si das el cacao total (p. ej. cobertura 70 %), el cacao puro = total − manteca.</div></td></tr>
             <tr><td>🥜 Frutos secos</td><td>azúcares − grasa · ${fmt(-C.VEGETABLE_FAT_PAC, 1)}</td></tr>
             <tr><td>🧀 Queso / 🧂 salado</td><td>PAC lácteo + sal · ${fmt(C.SALT_PAC, 2)}</td></tr>
             <tr><td>🍷 Alcohol</td><td>azúcares + grados · ${fmt(C.ALCOHOL_PAC_PER_DEGREE, 0)} — cantidad máx. = (PAC objetivo − ${C.MIN_SUGAR_PAC}) / (PAC/100) g/kg</td></tr>

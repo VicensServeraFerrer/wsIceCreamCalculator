@@ -38,6 +38,30 @@ test('ingredientes: sal aporta 5,85 de PAC por %', () => {
     assert.equal(salt.PAC, 585);
 });
 
+test('cacao: ejemplo del libro (50 g de cacao 22 % endurecen 80 puntos)', () => {
+    const variants = [
+        { ingredientType: TYPE.COCOA, ST: 100, percentCocoa: 78, percentCocoaButter: 22 },   // como el libro
+        { ingredientType: TYPE.COCOA, ST: 100, MG: 22, percentCocoa: 78 },                   // grasa en MG
+        { ingredientType: TYPE.COCOA, ST: 100, MG: 22 },                                     // sólo ST y grasa
+        { ingredientType: TYPE.COCOA, ST: 100, percentCocoaButter: 22, totalCocoa: 100 },    // cacao total
+    ];
+    for (const v of variants) {
+        const cocoa = deriveIngredient(v);
+        const a = analyzeRecipe({ lines: [{ ingredient: cocoa, quantity: 50 }, { ingredient: lib['Agua'], quantity: 950 }] });
+        assert.ok(Math.abs(a.values.pac - -80.1) < 0.05, `${JSON.stringify(v)} → ${a.values.pac}`);
+        assert.equal(cocoa.MG, 22);
+    }
+    // 50 g de manteca de cacao endurecen 45 puntos
+    const butter = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 100, percentCocoaButter: 100 });
+    assert.equal(butter.PAC * 50 / 100, -45);
+    // cobertura 70 %: 40 % manteca + 30 % cacao puro
+    const cob = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 99, percentsugar: 29, MG: 40, totalCocoa: 70 });
+    assert.equal(cob.percentCocoa, 30);
+    assert.equal(cob.PAC, 29 - 30 * 1.8 - 40 * 0.9);
+    // aviso si se confunde cacao total con cacao puro
+    assert.ok(deriveIngredient({ ingredientType: TYPE.COCOA, ST: 100, percentCocoa: 100, percentCocoaButter: 22 }).warnings.length);
+});
+
 test('ingredientes: chocolate y alcohol', () => {
     const choc = deriveIngredient({ ingredientType: TYPE.COCOA, ST: 99, percentsugar: 29, percentCocoa: 30, percentCocoaButter: 40 });
     assert.equal(choc.PAC, 29 - 30 * 1.8 - 40 * 0.9);

@@ -40,7 +40,7 @@ export const IngredientSchema = T.Object({
     ingredientType: T.Integer({ minimum: 1, maximum: 12, errorMessage: 'Tipo de ingrediente no válido' }),
     ST: Num({ minimum: 0, maximum: 100, errorMessage: 'Los sólidos totales deben estar entre 0 y 100' }),
     MG: Pct(), MGV: Pct(), LPD: Pct(),
-    percentsugar: Pct(), percentCocoa: Pct(), percentCocoaButter: Pct(), percentsalt: Pct(),
+    percentsugar: Pct(), percentCocoa: Pct(), percentCocoaButter: Pct(), totalCocoa: Pct(), percentsalt: Pct(),
     grade: Pct(),
     PAC: OptNum(), POD: OptNum(),
     proportion: OptNum({ minimum: 0 }),

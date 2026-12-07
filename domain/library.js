@@ -37,7 +37,7 @@ export const LIBRARY = [
     { name: 'Zumo de limón', ingredientType: TYPE.FRUIT, ST: 9, percentsugar: 2.5, MG: 0, orientativeQuantity: 250 },
 
     // ---- Cacao -----------------------------------------------------------------
-    { name: 'Cacao en polvo 22-24 %', ingredientType: TYPE.COCOA, ST: 96, percentsugar: 0, percentCocoa: 73, percentCocoaButter: 23 },
+    { name: 'Cacao en polvo 22 %', ingredientType: TYPE.COCOA, ST: 100, percentsugar: 0, percentCocoa: 78, percentCocoaButter: 22, description: '22 % manteca de cacao + 78 % cacao puro (ejemplo del libro)' },
     { name: 'Chocolate negro 70 %', ingredientType: TYPE.COCOA, ST: 99, percentsugar: 29, percentCocoa: 30, percentCocoaButter: 40, allergens: ['soy'] },
     { name: 'Chocolate con leche 35 %', ingredientType: TYPE.COCOA, ST: 99, percentsugar: 44, percentCocoa: 6, percentCocoaButter: 22, MG: 28, LPD: 20, allergens: ['milk', 'soy'] },
 
